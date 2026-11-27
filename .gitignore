@@ -1,0 +1,9 @@
+# Build output (rebuild with monkeyc)
+bin/
+
+# Signing keys never belong in the repo
+*.der
+*.pem
+
+# Local tool settings
+.claude/settings.local.json
