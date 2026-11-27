@@ -2,6 +2,10 @@
 
 A digital Garmin Connect IQ watch face for the Instinct 3 AMOLED (50mm and 45mm).
 
+<p align="center">
+  <img src="docs/screenshot.jpg" alt="Instinct Digital in the Connect IQ simulator on an Instinct 3 AMOLED 50mm: 17C partly cloudy, 12:07, Fri 27 Nov, steps and battery" width="340">
+</p>
+
 Shows the weather (°C), 24-hour time, date, steps and battery. Steps and battery also appear as arcs on the left and right edges. The battery arc and number turn red at 25% or lower. When the wrist is down (always-on mode), only a dim time and date are shown, shifted slightly each minute to protect the AMOLED screen.
 
 Text uses [F5.6](https://github.com/ssagano/F5.6) by Sora Sagano, a font modeled on Leica lens lettering. It's in `third_party/f5.6/`.
