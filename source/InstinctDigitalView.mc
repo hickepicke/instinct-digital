@@ -11,10 +11,10 @@ import Toybox.WatchUi;
 // as arcs on the left/right edge with their values at the bottom.
 class InstinctDigitalView extends WatchUi.WatchFace {
 
-    private const COLOR_ACCENT = 0x1D9E75;   // teal: date and steps
+    private const COLOR_ACCENT = 0x1D9E75;   // teal: steps
     private const COLOR_BATTERY = 0x63A922;  // green: battery
     private const COLOR_LOW = 0xE24B4A;      // red: battery at 25% or lower
-    private const COLOR_TRACK = 0x262626;    // unfilled arc
+    private const COLOR_TRACK = 0x3A3A3A;    // unfilled arc, visible on AMOLED
     private const COLOR_MUTED = 0x8A8A8A;    // labels
 
     private var _sleeping as Boolean = false;
@@ -59,7 +59,7 @@ class InstinctDigitalView extends WatchUi.WatchFace {
         dc.drawText(cx, cy - h * 0.02, _timeFont, timeStr,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        dc.setColor(COLOR_ACCENT, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, cy + h * 0.14, _mediumFont, dateStr,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
@@ -141,8 +141,8 @@ class InstinctDigitalView extends WatchUi.WatchFace {
         // (up to 99999) keeps clear of both the arc and the battery value.
         var leftX = cx - w * 0.17;
         var rightX = cx + w * 0.18;
-        var valueY = h * 0.76;
-        var labelY = h * 0.83;
+        var valueY = h * 0.78;
+        var labelY = h * 0.85;
 
         // Each number takes its arc's color, so the two never read as one.
         dc.setColor(COLOR_ACCENT, Graphics.COLOR_TRANSPARENT);
