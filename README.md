@@ -3,7 +3,7 @@
 A digital Garmin Connect IQ watch face for the Instinct 3 AMOLED (50mm and 45mm).
 
 <p align="center">
-  <img src="docs/screenshot.jpg" alt="Instinct Digital in the Connect IQ simulator on an Instinct 3 AMOLED 50mm: 17C partly cloudy, 23:04, Sun 29 Nov, steps and battery at 78" width="340">
+  <img src="docs/screenshot.jpg" alt="Instinct Digital in the Connect IQ simulator on an Instinct 3 AMOLED 50mm: partly cloudy night icon, 17C, 19:17, Mon 30 Nov, steps and battery at 78" width="340">
 </p>
 
 Shows the weather (°C), 24-hour time, date, steps and battery. Steps and battery also appear as arcs on the left and right edges. The battery arc and number turn red at 25% or lower. When the wrist is down (always-on mode), only a dim time and date are shown, shifted slightly each minute to protect the AMOLED screen.
@@ -21,12 +21,13 @@ $sdk = (Get-Content "$env:APPDATA\Garmin\ConnectIQ\current-sdk.cfg").Trim()
 
 Run in the simulator: start `simulator.exe` from the SDK's `bin` folder, then run `monkeydo.bat bin\InstinctDigital.prg instinct3amoled50mm`.
 
-## Fonts
+## Fonts and icons
 
-The bitmap fonts in `resources/fonts/` are generated from the OTF file. After changing sizes or characters in `tools/make_fonts.py`, run:
+The bitmap fonts in `resources/fonts/` are generated from the OTF file, and the weather icons in `resources/drawables/weather/` are drawn by a script. After changing either generator, run:
 
 ```powershell
 python tools/make_fonts.py
+python tools/make_icons.py
 ```
 
 This needs Pillow (`pip install pillow`). F5.6 has no `%`, `°` or å/ä/ö, so the face doesn't use them.

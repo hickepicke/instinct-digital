@@ -11,7 +11,7 @@ import Toybox.WatchUi;
 // as arcs on the left/right edge with their values at the bottom.
 class InstinctDigitalView extends WatchUi.WatchFace {
 
-    private const COLOR_ACCENT = 0x1D9E75;   // teal: steps
+    private const COLOR_ACCENT = 0x50A5E6;   // blue (same as the rain icon): steps
     private const COLOR_BATTERY = 0x63A922;  // green: battery
     private const COLOR_LOW = 0xE24B4A;      // red: battery at 25% or lower
     private const COLOR_TRACK = 0x3A3A3A;    // unfilled arc, visible on AMOLED
@@ -23,6 +23,10 @@ class InstinctDigitalView extends WatchUi.WatchFace {
     private var _timeFont as FontResource;
     private var _mediumFont as FontResource;
     private var _smallFont as FontResource;
+
+    // Current weather icon, cached by its name (see weatherIcon).
+    private var _icon as BitmapResource? = null;
+    private var _iconKey as String? = null;
 
     function initialize() {
         WatchFace.initialize();
@@ -114,21 +118,29 @@ class InstinctDigitalView extends WatchUi.WatchFace {
         if (conditions == null) {
             return;
         }
+        var temp = conditions.temperature;
+        if (temp == null) {
+            return;
+        }
 
         // Always Celsius, regardless of the watch's unit setting.
-        var temp = conditions.temperature;
-        if (temp != null) {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.19, _mediumFont, temp.format("%d") + "C",
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
+        var text = temp.format("%d") + "C";
+        var y = h * 0.19;
+        var icon = weatherIcon(conditions);
 
-        var label = conditionLabel(conditions.condition);
-        if (label != null) {
-            dc.setColor(COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.27, _smallFont, label,
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        // Icon and temperature are centered together as one group.
+        var gap = 10;
+        var textW = dc.getTextWidthInPixels(text, _mediumFont);
+        var iconW = icon != null ? icon.getWidth() + gap : 0;
+        var x = cx - (iconW + textW) / 2;
+
+        if (icon != null) {
+            // The digits' middle sits 1px below the font's vertical center.
+            dc.drawBitmap(x, y + 1 - icon.getHeight() / 2, icon);
         }
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + iconW, y, _mediumFont, text,
+            Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     private function drawStats(dc as Dc, cx as Number, w as Number, h as Number) as Void {
@@ -181,35 +193,111 @@ class InstinctDigitalView extends WatchUi.WatchFace {
         return info.day_of_week + " " + info.day.format("%d") + " " + info.month;
     }
 
-    private function conditionLabel(condition as Number?) as String? {
+    // Loads only the icon currently needed and keeps it until the weather
+    // (or day/night) changes.
+    private function weatherIcon(conditions as Weather.CurrentConditions) as BitmapResource? {
+        var key = iconKey(conditions.condition);
+        if (key == null) {
+            return null;
+        }
+        if (key.equals("clear") || key.equals("partly")) {
+            key = key + (isNight(conditions) ? "_night" : "_day");
+        }
+        if (_icon == null || _iconKey == null || !key.equals(_iconKey)) {
+            var ids = {
+                "clear_day" => Rez.Drawables.WxClearDay,
+                "clear_night" => Rez.Drawables.WxClearNight,
+                "partly_day" => Rez.Drawables.WxPartlyDay,
+                "partly_night" => Rez.Drawables.WxPartlyNight,
+                "cloudy" => Rez.Drawables.WxCloudy,
+                "rain" => Rez.Drawables.WxRain,
+                "snow" => Rez.Drawables.WxSnow,
+                "thunder" => Rez.Drawables.WxThunder,
+                "fog" => Rez.Drawables.WxFog
+            };
+            _icon = WatchUi.loadResource(ids[key] as ResourceId) as BitmapResource;
+            _iconKey = key;
+        }
+        return _icon;
+    }
+
+    // Night is between sunset and sunrise at the weather's location, with
+    // 19:00-07:00 as a fallback when sunrise/sunset isn't available.
+    private function isNight(conditions as Weather.CurrentConditions) as Boolean {
+        var now = Time.now();
+        var loc = conditions.observationLocationPosition;
+        if (loc != null && (Weather has :getSunrise)) {
+            var rise = Weather.getSunrise(loc, now);
+            var set = Weather.getSunset(loc, now);
+            if (rise != null && set != null) {
+                return now.lessThan(rise) || now.greaterThan(set);
+            }
+        }
+        var hour = System.getClockTime().hour;
+        return hour < 7 || hour >= 19;
+    }
+
+    // Groups Garmin's ~50 weather conditions into the icon set drawn by
+    // tools/make_icons.py. Anything unlisted shows as cloudy.
+    private function iconKey(condition as Number?) as String? {
         if (condition == null) {
             return null;
         }
-        var labels = {
-            Weather.CONDITION_CLEAR => "Clear",
-            Weather.CONDITION_MOSTLY_CLEAR => "Mostly clear",
-            Weather.CONDITION_PARTLY_CLOUDY => "Partly cloudy",
-            Weather.CONDITION_PARTLY_CLEAR => "Partly clear",
-            Weather.CONDITION_MOSTLY_CLOUDY => "Mostly cloudy",
-            Weather.CONDITION_CLOUDY => "Cloudy",
-            Weather.CONDITION_RAIN => "Rain",
-            Weather.CONDITION_LIGHT_RAIN => "Light rain",
-            Weather.CONDITION_HEAVY_RAIN => "Heavy rain",
-            Weather.CONDITION_SHOWERS => "Showers",
-            Weather.CONDITION_SCATTERED_SHOWERS => "Showers",
-            Weather.CONDITION_DRIZZLE => "Drizzle",
-            Weather.CONDITION_SNOW => "Snow",
-            Weather.CONDITION_LIGHT_SNOW => "Light snow",
-            Weather.CONDITION_HEAVY_SNOW => "Heavy snow",
-            Weather.CONDITION_WINTRY_MIX => "Wintry mix",
-            Weather.CONDITION_RAIN_SNOW => "Sleet",
-            Weather.CONDITION_THUNDERSTORMS => "Thunder",
-            Weather.CONDITION_FOG => "Fog",
-            Weather.CONDITION_MIST => "Mist",
-            Weather.CONDITION_HAZY => "Haze",
-            Weather.CONDITION_WINDY => "Windy"
+        var groups = {
+            Weather.CONDITION_CLEAR => "clear",
+            Weather.CONDITION_MOSTLY_CLEAR => "clear",
+            Weather.CONDITION_FAIR => "clear",
+            Weather.CONDITION_PARTLY_CLOUDY => "partly",
+            Weather.CONDITION_PARTLY_CLEAR => "partly",
+            Weather.CONDITION_THIN_CLOUDS => "partly",
+            Weather.CONDITION_MOSTLY_CLOUDY => "cloudy",
+            Weather.CONDITION_CLOUDY => "cloudy",
+            Weather.CONDITION_RAIN => "rain",
+            Weather.CONDITION_LIGHT_RAIN => "rain",
+            Weather.CONDITION_HEAVY_RAIN => "rain",
+            Weather.CONDITION_SHOWERS => "rain",
+            Weather.CONDITION_LIGHT_SHOWERS => "rain",
+            Weather.CONDITION_HEAVY_SHOWERS => "rain",
+            Weather.CONDITION_SCATTERED_SHOWERS => "rain",
+            Weather.CONDITION_CHANCE_OF_SHOWERS => "rain",
+            Weather.CONDITION_CLOUDY_CHANCE_OF_RAIN => "rain",
+            Weather.CONDITION_DRIZZLE => "rain",
+            Weather.CONDITION_FREEZING_RAIN => "rain",
+            Weather.CONDITION_SQUALL => "rain",
+            Weather.CONDITION_SNOW => "snow",
+            Weather.CONDITION_LIGHT_SNOW => "snow",
+            Weather.CONDITION_HEAVY_SNOW => "snow",
+            Weather.CONDITION_FLURRIES => "snow",
+            Weather.CONDITION_CHANCE_OF_SNOW => "snow",
+            Weather.CONDITION_CLOUDY_CHANCE_OF_SNOW => "snow",
+            Weather.CONDITION_WINTRY_MIX => "snow",
+            Weather.CONDITION_RAIN_SNOW => "snow",
+            Weather.CONDITION_LIGHT_RAIN_SNOW => "snow",
+            Weather.CONDITION_HEAVY_RAIN_SNOW => "snow",
+            Weather.CONDITION_CHANCE_OF_RAIN_SNOW => "snow",
+            Weather.CONDITION_CLOUDY_CHANCE_OF_RAIN_SNOW => "snow",
+            Weather.CONDITION_SLEET => "snow",
+            Weather.CONDITION_ICE_SNOW => "snow",
+            Weather.CONDITION_ICE => "snow",
+            Weather.CONDITION_HAIL => "snow",
+            Weather.CONDITION_THUNDERSTORMS => "thunder",
+            Weather.CONDITION_SCATTERED_THUNDERSTORMS => "thunder",
+            Weather.CONDITION_CHANCE_OF_THUNDERSTORMS => "thunder",
+            Weather.CONDITION_TROPICAL_STORM => "thunder",
+            Weather.CONDITION_HURRICANE => "thunder",
+            Weather.CONDITION_TORNADO => "thunder",
+            Weather.CONDITION_FOG => "fog",
+            Weather.CONDITION_MIST => "fog",
+            Weather.CONDITION_HAZY => "fog",
+            Weather.CONDITION_HAZE => "fog",
+            Weather.CONDITION_SMOKE => "fog",
+            Weather.CONDITION_DUST => "fog",
+            Weather.CONDITION_SAND => "fog",
+            Weather.CONDITION_SANDSTORM => "fog",
+            Weather.CONDITION_VOLCANIC_ASH => "fog"
         };
-        return labels.get(condition) as String?;
+        var key = groups.get(condition) as String?;
+        return key != null ? key : "cloudy";
     }
 
     function onEnterSleep() as Void {
