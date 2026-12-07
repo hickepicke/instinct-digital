@@ -1,65 +1,66 @@
-"""Convert the F5.6 OTF font into Connect IQ bitmap fonts (BMFont .fnt + .png).
+"""Build the Connect IQ bitmap fonts (BMFont .fnt + .png) from our own
+stroke lettering in tools/stroke_font.py.
 
 Run from the project root:  python tools/make_fonts.py
 Needs Pillow (pip install pillow). Output goes to resources/fonts/.
-F5.6 has no '%', '°' or å/ä/ö, so the watch face avoids them.
+The lettering has digits, lowercase letters and ": . -" only, so all text
+on the face is lowercase.
 """
 import math
 import os
-from PIL import Image, ImageDraw, ImageFont
+import sys
+
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stroke_font as sf  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FONT_FILE = os.path.join(ROOT, "third_party", "f5.6", "F5.6-Regular.otf")
 OUT_DIR = os.path.join(ROOT, "resources", "fonts")
 
-LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 DIGITS = "0123456789"
+LOWER = "abcdefghijklmnopqrstuvwxyz"
 
-# (output name, target height of the digit '0' in pixels, characters)
+# (output name, digit height in pixels, characters)
 FONTS = [
-    ("time", 72, DIGITS + ":"),  # F5.6 is wide: "00:00" is ~310px at this size
-    ("medium", 30, DIGITS + LETTERS + ":.- "),
-    ("small", 20, DIGITS + LETTERS + ":.- "),
+    ("time", 72, DIGITS + ":"),
+    ("medium", 30, DIGITS + LOWER + ":.- "),
+    ("small", 20, DIGITS + LOWER + ":.- "),
 ]
 
 PAD = 2
 
 
-def font_for_digit_height(target):
-    size = target
-    for _ in range(20):
-        font = ImageFont.truetype(FONT_FILE, size)
-        top, bottom = font.getbbox("0", anchor="ls")[1], font.getbbox("0", anchor="ls")[3]
-        height = bottom - top
-        if abs(height - target) <= 0:
-            break
-        size = max(4, round(size * target / height))
-    return ImageFont.truetype(FONT_FILE, size), size
+def build(name, digit_px, chars):
+    unit = digit_px / (sf.H + sf.DEFAULT_STROKE)
+    pen = sf.DEFAULT_STROKE * unit
 
-
-def build(name, target, chars):
-    font, size = font_for_digit_height(target)
-    ascent, descent = font.getmetrics()
-    zero_top = font.getbbox("0", anchor="ls")[1]  # negative: cap top above baseline
-    digit_h = font.getbbox("0", anchor="ls")[3] - zero_top
-
-    glyphs = []  # (char, image L, xoffset, yoffset, xadvance)
+    glyphs = []  # (char, cropped image or None, xoffset, yoffset in frame, xadvance)
+    frame_h = baseline = None
     for c in chars:
-        if c == " ":
-            glyphs.append((c, None, 0, 0, round(font.getlength(" ") or digit_h * 0.3)))
+        img, _, pad = sf.glyph_bitmap(c, digit_px)
+        frame_h, baseline = img.height, pad + sf.H * unit
+        adv = round((sf.GLYPHS[c][0] + sf.DEFAULT_GAP) * unit)
+        box = img.getbbox()
+        if box is None:
+            glyphs.append((c, None, 0, 0, adv))
         else:
-            l, t, r, b = font.getbbox(c, anchor="ls")
-            img = Image.new("L", (r - l, b - t), 0)
-            ImageDraw.Draw(img).text((-l, -t), c, font=font, fill=255, anchor="ls")
-            glyphs.append((c, img, l, ascent + t, round(font.getlength(c))))
+            glyphs.append((c, img.crop(box), box[0], box[1], adv))
+
+    # Center the digits on the line, so TEXT_JUSTIFY_VCENTER puts the middle
+    # of a number where the face asks for it: add as much room above the
+    # digits as descenders take below them.
+    digit_bottom = baseline + pen / 2
+    top_extra = round(frame_h - digit_bottom - (baseline - sf.H * unit - pen / 2))
+    line_h = frame_h + top_extra
+    base = round(baseline + top_extra)
 
     # Simple row packing into an atlas.
-    max_w = 512 if target > 50 else 256
+    max_w = 512 if digit_px > 50 else 256
     x = y = row_h = 0
     placed = []
     for g in glyphs:
-        img = g[1]
-        gw, gh = (img.size if img else (0, 0))
+        gw, gh = g[1].size if g[1] else (0, 0)
         if x + gw + PAD > max_w:
             x, y, row_h = 0, y + row_h + PAD, 0
         placed.append((g, x, y))
@@ -76,18 +77,18 @@ def build(name, target, chars):
     png = f"{name}.png"
     atlas.save(os.path.join(OUT_DIR, png))
     lines = [
-        f'info face="F5.6" size={size} bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing={PAD},{PAD}',
-        f"common lineHeight={ascent + descent} base={ascent} scaleW={max_w} scaleH={atlas_h} pages=1 packed=0",
+        f'info face="InstinctStroke" size={line_h} bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing={PAD},{PAD}',
+        f"common lineHeight={line_h} base={base} scaleW={max_w} scaleH={atlas_h} pages=1 packed=0",
         f'page id=0 file="{png}"',
         f"chars count={len(placed)}",
     ]
     for (c, img, xo, yo, adv), gx, gy in placed:
-        gw, gh = (img.size if img else (0, 0))
+        gw, gh = img.size if img else (0, 0)
         lines.append(f"char id={ord(c)} x={gx} y={gy} width={gw} height={gh} "
-                     f"xoffset={xo} yoffset={yo} xadvance={adv} page=0 chnl=15")
+                     f"xoffset={xo} yoffset={yo + top_extra} xadvance={adv} page=0 chnl=15")
     with open(os.path.join(OUT_DIR, f"{name}.fnt"), "w", encoding="ascii") as fh:
         fh.write("\n".join(lines) + "\n")
-    print(f"{name}: size {size}px, digit height {digit_h}px, {len(placed)} glyphs, atlas {max_w}x{atlas_h}")
+    print(f"{name}: digits {digit_px}px, line {line_h}px, {len(placed)} glyphs, atlas {max_w}x{atlas_h}")
 
 
 if __name__ == "__main__":
